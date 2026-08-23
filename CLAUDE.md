@@ -23,9 +23,17 @@
 | `sw.js` | 오프라인 캐시 서비스 워커 |
 | `tools/make_audio.py` | 듣기용 MP3 생성기 (edge-tts) |
 | `tools/upload_audio_release.sh` | 음성을 GitHub Releases 로 올리는 스크립트 |
+| `docs/` | 작업 기록 10건 — 설계 근거·감사 결과·검증 내역. 목차는 `docs/README.md` |
 
-`audio/`·`audio_old/` 는 `.gitignore` 대상이고 원격에 없습니다. **절대 지우지 마세요. 지우면 복구되지 않습니다.**
-음성은 GitHub Releases(`audio-v1` 태그)로 배포합니다.
+`audio/` 의 60트랙(약 186MB)은 **저장소에 올라가 있고 원격 `main` 에도 있습니다**(`a7d8817`).
+GitHub Pages 가 그대로 서빙하며, `index.html` 의 기본 재생 경로(`apBase()`)가 `audio/` 입니다.
+GitHub Releases(`audio-v1` 태그)는 **같은 트랙의 대체 경로**입니다. 트랙을 다시 만들면 **두 곳을 모두 갱신**해야 합니다.
+`.gitignore` 대상은 `audio/샘플_*.mp3` 와 `audio_old/` 뿐입니다.
+**`audio/`·`audio_old/` 를 지우지 마세요. 지우면 복구되지 않습니다.**
+
+작업 배경이나 지난 결정의 근거가 필요하면 **`docs/README.md`** 에서 해당 문서를 찾아 읽으십시오.
+특히 `sync-codec.js`(동기화 부호화·병합), 문항 품질 기준, 기출 PDF 파싱은 문서를 먼저 보지 않으면
+같은 함정을 다시 밟습니다. 전체 상황은 `docs/정보처리기사-작업인계-2026-08-20.md` 하나에 정리돼 있습니다.
 
 ---
 
@@ -105,6 +113,17 @@ addExam("2022-1",[{"n":1,"s":1,"ty":"잘못된 문장 찾기","q":"...","c":[...
    python3 tools/make_audio.py --all --voice 샘플_en-US-AvaMultilingualNeural_영문그대로.mp3 --redo <문항id,...>
    python3 tools/make_audio.py --manifest
    ```
+   `--voice` 는 반드시 위 파일명 그대로 주십시오. 다른 목소리를 쓰면 그 트랙만 목소리가 달라집니다.
+   (파일명의 `영문그대로` 때문에 `--english keep` 이 자동 적용됩니다.)
+   코드·표 문항(`is_mono`)은 오디오에서 제외되므로 해당 id 는 다시 만들 트랙이 없습니다.
+
+   그다음 **두 곳을 모두** 갱신합니다. 바뀐 트랙 이름만 `--only` 로 넘깁니다.
+   ```bash
+   bash tools/upload_audio_release.sh --only "1과목_01_001-010.mp3,..."
+   bash tools/fix_release_mime.sh     --only "1과목_01_001-010.mp3,..."   # Content-Type 확인
+   ```
+   그리고 `audio/` 의 바뀐 트랙과 `audio-manifest.json`·`audio/manifest.json` 을 커밋합니다.
+   릴리스만 갱신하면 기본 경로(`audio/`)로 듣는 사용자는 옛 해설을 계속 듣게 됩니다.
 
 ---
 
