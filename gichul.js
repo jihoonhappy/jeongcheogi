@@ -20,13 +20,26 @@ var ST=load();
 
 /* ── 데이터 인덱스 ── */
 var META=window.EXAM_META, EXPL=window.EXAM_EXPL;
-var ALL=[];  EXAM_LIST.forEach(function(sid){ ALL=ALL.concat(EXAMS[sid]); });
+/* 2027 출제기준(4과목) 재분류 — 회차 원본(EXAMS)은 그대로 두고 과목 번호만 바꾼 사본을 씁니다.
+   so = 원래 5과목 체계의 과목, s = 2027 과목. 맵에서 0 인 문항(필기 범위 밖)은 출제하지 않습니다. */
+var MAP=window.EXAM_MAP2027||{}, OLD2NEW={1:1,2:1,3:2,4:3,5:4};
+var MOCK={perSubj:20, minutes:120};
+function to2027(q){
+  var s = Object.prototype.hasOwnProperty.call(MAP,q.u) ? MAP[q.u] : OLD2NEW[q.s];
+  return Object.assign({}, q, {so:q.s, s:s});
+}
+var BY_EXAM={};
+EXAM_LIST.forEach(function(sid){
+  BY_EXAM[sid]=EXAMS[sid].map(to2027).filter(function(q){ return q.s>0; });
+});
+var ALL=[];  EXAM_LIST.forEach(function(sid){ ALL=ALL.concat(BY_EXAM[sid]); });
 /* uid별 대표 문항 하나 = 고유 문항. 가장 최근 회차본을 대표로 씁니다. */
 var UNIQ=(function(){
   var m={}; ALL.forEach(function(q){ if(!m[q.u] || q.src>m[q.u].src) m[q.u]=q; });
   return Object.keys(m).map(function(k){ return m[k]; });
 })();
-var SUBJ=META.subjects, TYPES=META.types;
+var SUBJ=window.EXAM_SUBJ2027||META.subjects, TYPES=META.types;
+var IN_SCOPE={}; UNIQ.forEach(function(q){ IN_SCOPE[q.u]=1; });
 
 /* last: 'o' 확신 정답 · 'g' 찍어 맞힘 · 'u' 모르겠음 · 'w' 오답 */
 function hist(u){ var h=ST.hist[u]; if(!h) h=ST.hist[u]={n:0,w:0};
@@ -59,29 +72,30 @@ V.home=function(){
   if(tick){ clearInterval(tick); tick=null; }
   var done=0, solid=0, tries=0, review=0;
   Object.keys(ST.hist).forEach(function(u){
+    if(!IN_SCOPE[u]) return;
     var h=ST.hist[u];
     if(h.n>0){ done++; tries+=h.n; solid+=(h.n-h.w-(h.lucky||0)-(h.unsure||0)); }
     if(h.last==='w'||h.last==='g'||h.last==='u') review++;
   });
   var o=ST.opt;
   var h=[];
-  h.push('<div class="card"><h2>진도<span>고유 '+META.unique+'문항 · 전체 '+META.total+'문항</span></h2>'+
+  h.push('<div class="card"><h2>진도<span>2027 기준 범위 · 고유 '+UNIQ.length+'문항 · 전체 '+ALL.length+'문항</span></h2>'+
     '<div class="stats4">'+
     '<div class="s4"><b>'+done+'</b><small>푼 문항</small></div>'+
-    '<div class="s4"><b>'+pct(done,META.unique)+'%</b><small>진도율</small></div>'+
+    '<div class="s4"><b>'+pct(done,UNIQ.length)+'%</b><small>진도율</small></div>'+
     '<div class="s4"><b>'+pct(solid,tries)+'%</b><small>확신 정답률</small></div>'+
     '<div class="s4"><b>'+review+'</b><small>다시 볼 문항</small></div>'+
     '</div></div>');
 
   h.push('<div class="card"><h2>학습 방식</h2><div class="modes">'+
     mode('m-all','d-blue','전체 랜덤','13개 회차 전 범위에서 무작위로 출제합니다.')+
-    mode('m-subj','d-teal','과목별 랜덤','설계·개발·DB·언어·구축관리 중 골라서 집중합니다.')+
+    mode('m-subj','d-teal','과목별 랜덤','2027 기준 4과목(개발·DB·언어·구축관리) 중 골라서 집중합니다.')+
     mode('m-exam','d-amber','회차별','한 회차를 1번부터 순서대로 풉니다.')+
     mode('m-type','d-mag','유형별','계산·코드·틀린문장찾기 등 문제 유형으로 골라 풉니다.')+
-    mode('m-mock','d-ink','회차 모의고사','100문항 150분. 과목별 40점 과락까지 판정합니다.')+
+    mode('m-mock','d-ink','모의고사','2027 기준 '+(MOCK.perSubj*Object.keys(SUBJ).length)+'문항 '+MOCK.minutes+'분. 과목별 40점 과락까지 판정합니다.')+
     mode('m-wrong','d-mag','다시 볼 문항','틀린 것 + 찍어서 맞힌 것 + 모르겠다고 한 것. ('+review+'문항)', review===0)+
     mode('m-rep','d-teal','반복 출제 우선','여러 회차에 되풀이 나온 문항부터 풉니다.')+
-    mode('m-new','d-blue','안 푼 문항','아직 한 번도 안 본 문항만 골라 풉니다.', done>=META.unique)+
+    mode('m-new','d-blue','안 푼 문항','아직 한 번도 안 본 문항만 골라 풉니다.', done>=UNIQ.length)+
     '</div></div>');
 
   h.push('<div class="card"><h2>설정</h2>'+
@@ -101,6 +115,7 @@ V.home=function(){
     '아이패드에서 풀던 기록을 폰에서 이어 하려면 [기기 간 동기화]에서 QR 을 만들어 찍으세요.</div></div>');
   app(h.join(''));
   foot('출처 · 2022년 1회 ~ 2026년 1회 필기 기출 '+META.total+'문항 (중복 제거 '+META.unique+'문항)<br>'+
+       '과목 · 2027 출제기준 4과목으로 다시 분류. 범위 밖 '+(META.unique-UNIQ.length)+'문항은 출제하지 않음<br>'+
        '자료 신뢰도 · 시나공(길벗) 배포본 기준. Q-Net 공식 공개본 여부는 확인되지 않음');
 
   on('m-all',function(){ start(poolAll(),'전체 랜덤',{shuffleQ:true}); });
@@ -156,12 +171,12 @@ V.pickSubj=function(){
 V.pickExam=function(){
   var chips=META.exams.map(function(sid){
     var y=sid.split('-');
-    return '<button class="chip" data-e="'+sid+'">'+y[0]+'년 '+y[1]+'회<small>100</small></button>';
+    return '<button class="chip" data-e="'+sid+'">'+y[0]+'년 '+y[1]+'회<small>'+BY_EXAM[sid].length+'</small></button>';
   }).join('');
-  chipPage('회차별','회차를 고르면 1번부터 순서대로 나옵니다','<button class="chip" data-e="ALL">전 회차 섞기<small>'+META.total+'</small></button>'+chips);
+  chipPage('회차별','회차를 고르면 1번부터 순서대로 나옵니다 · 과목 표시는 2027 기준','<button class="chip" data-e="ALL">전 회차 섞기<small>'+ALL.length+'</small></button>'+chips);
   bindChips('data-e',function(v){
     if(v==='ALL'){ start(ALL.slice(),'전 회차 섞기',{shuffleQ:true}); return; }
-    start(EXAMS[v].slice(), v.replace('-','년 ')+'회', {shuffleQ:false, count:100, forceAll:true});
+    start(BY_EXAM[v].slice(), v.replace('-','년 ')+'회', {shuffleQ:false, forceAll:true});
   });
 };
 V.pickType=function(){
@@ -180,17 +195,26 @@ V.pickMock=function(){
     var y=sid.split('-');
     return '<button class="chip" data-m="'+sid+'">'+y[0]+'년 '+y[1]+'회</button>';
   }).join('');
-  chipPage('회차 모의고사','100문항 · 150분 · 과목별 40점 미만이면 과락','<button class="chip" data-m="MIX">랜덤 조합 100문항</button>'+chips);
+  var total=MOCK.perSubj*Object.keys(SUBJ).length;
+  chipPage('모의고사',total+'문항 · '+MOCK.minutes+'분 · 2027 기준 과목당 '+MOCK.perSubj+'문항 · 40점 미만이면 과락. '+
+    '회차를 고르면 그 회차 문항으로 채우고, 모자란 과목은 다른 회차 문항으로 보충합니다',
+    '<button class="chip" data-m="MIX">랜덤 조합 '+total+'문항</button>'+chips);
   bindChips('data-m',function(v){
-    var qs = v==='MIX' ? mixMock() : EXAMS[v].slice();
-    start(qs, v==='MIX'?'모의고사 · 랜덤 조합':'모의고사 · '+v.replace('-','년 ')+'회',
-      {shuffleQ:false, count:100, forceAll:true, mock:true, secs:150*60});
+    var qs = v==='MIX' ? mockFrom([]) : mockFrom(BY_EXAM[v]);
+    start(qs, v==='MIX'?'모의고사 · 랜덤 조합':'모의고사 · '+v.replace('-','년 ')+'회 기반',
+      {shuffleQ:false, forceAll:true, mock:true, secs:MOCK.minutes*60});
   });
 };
-function mixMock(){
-  var out=[];
+/* 과목마다 base(회차 문항)에서 먼저 뽑고, 모자라면 전체 고유 문항에서 겹치지 않게 채웁니다. */
+function mockFrom(base){
+  var used={}, out=[];
   Object.keys(SUBJ).forEach(function(k){
-    out=out.concat(shuffle(UNIQ.filter(function(q){ return q.s==k; })).slice(0,20));
+    var own=shuffle(base.filter(function(q){ return q.s==k; })).slice(0,MOCK.perSubj)
+      .sort(function(a,b){ return a.n-b.n; });
+    own.forEach(function(q){ used[q.u]=1; });
+    var fill=shuffle(UNIQ.filter(function(q){ return q.s==k && !used[q.u]; })).slice(0,MOCK.perSubj-own.length);
+    fill.forEach(function(q){ used[q.u]=1; });
+    out=out.concat(own,fill);
   });
   return out;
 }
@@ -484,7 +508,7 @@ V.stats=function(){
     tot.o+=(h.n-h.w-(h.lucky||0)-(h.unsure||0));
   });
   EXAM_LIST.forEach(function(sid){
-    EXAMS[sid].forEach(function(q){ var h=ST.hist[q.u]; if(h&&h.n) add(byExam,sid,h); });
+    BY_EXAM[sid].forEach(function(q){ var h=ST.hist[q.u]; if(h&&h.n) add(byExam,sid,h); });
   });
   /* 정답률은 '확신 정답' 기준입니다. 찍어 맞힌 것은 아는 문제로 치지 않습니다. */
   function add(m,k,h){ var o=m[k]=m[k]||{n:0,o:0};
